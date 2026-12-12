@@ -6,6 +6,8 @@
 
 [Scarica l’app per Mac](https://github.com/giuseppelupo1979/StreetCut/releases/download/v0.4.3/StreetCut-0.4.3-macOS-arm64.zip) · [Tutte le versioni](https://github.com/giuseppelupo1979/StreetCut/releases) · [Video dimostrativo](StreetCut-Demo.mp4)
 
+![Finestra principale di StreetCut con l’esempio di Palermo, la foto sincronizzata, i dati EXIF e i controlli di montaggio](docs/streetcut.png)
+
 | Obiettivo | Cosa scegliere |
 |---|---|
 | Preparare la parte centrale di un video YouTube | Mantieni il video integrale ed esporta un MP4 |
