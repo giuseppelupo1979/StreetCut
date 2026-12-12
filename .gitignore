@@ -1,0 +1,16 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.app/
+*.fcpbundle/
+*.fcpxmld/
+StreetCut-*/
+Prova GO Ultra/
+dist/
+*.zip
+AGENTS.md
+.env
+.env.*
