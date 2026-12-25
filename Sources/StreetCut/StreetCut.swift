@@ -8,7 +8,7 @@ typealias LocalState<Value> = SwiftUI.State<Value>
     var body: some Scene {
         WindowGroup("StreetCut") {
             Editor().frame(minWidth:1080,minHeight:690).preferredColorScheme(.dark).tint(.orange)
-        }.defaultSize(width:1300,height:800)
+        }.defaultSize(width:1300,height:880)
     }
 }
 struct Still:View {

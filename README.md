@@ -2,11 +2,11 @@
 
 **Da una ripresa in soggettiva a un montaggio fotografico sincronizzato.** StreetCut legge l’ora di registrazione del video e gli orari EXIF delle fotografie. Quando arriva il momento di uno scatto, mostra la foto sopra il video mentre la voce e i rumori della strada continuano. Puoi conservare tutta l’uscita oppure raccogliere solo i momenti intorno agli scatti.
 
-**Versione 0.4.3** · macOS 14 o successivo · Mac con chip Apple Silicon
+**Versione 0.5.0** · macOS 14 o successivo · Mac con chip Apple Silicon
 
-[Scarica l’app per Mac](https://github.com/giuseppelupo1979/StreetCut/releases/download/v0.4.3/StreetCut-0.4.3-macOS-arm64.zip) · [Tutte le versioni](https://github.com/giuseppelupo1979/StreetCut/releases) · [Video dimostrativo](StreetCut-Demo.mp4)
+[Scarica l’app per Mac](https://github.com/giuseppelupo1979/StreetCut/releases/download/v0.5.0/StreetCut-0.5.0-macOS-arm64.zip) · [Tutte le versioni](https://github.com/giuseppelupo1979/StreetCut/releases) · [Video dimostrativo](StreetCut-Demo.mp4)
 
-![Finestra principale di StreetCut con l’esempio di Palermo, la foto sincronizzata, i dati EXIF e i controlli di montaggio](docs/streetcut.png)
+![Finestra principale di StreetCut con l’esempio di Palermo, la foto con la comparsa Lampo, i dati EXIF e i controlli di sincronizzazione e montaggio](docs/streetcut.png)
 
 | Obiettivo | Cosa scegliere |
 |---|---|
@@ -14,13 +14,15 @@
 | Creare una selezione breve | Attiva **Taglia intorno agli scatti** e indica quanto conservare |
 | Rifinire il racconto, aggiungere musica o cambiare i tempi | Esporta il progetto modificabile per Final Cut Pro |
 
+**Novità della 0.5.0.** StreetCut misura da solo la differenza fra gli orologi di videocamera e fotocamera, unisce le riprese divise in più file, può far entrare la foto con un lampo, codifica con l’acceleratore del Mac, riprende le esportazioni interrotte e rilegge il filmato prima di consegnarlo.
+
 StreetCut elabora i file sul Mac. Non modifica gli originali. Il repository è privato e per il download devi accedere a GitHub con un account autorizzato.
 
 ## Installazione
 
 ### App pronta all’uso
 
-1. Scarica lo ZIP della [release 0.4.3](https://github.com/giuseppelupo1979/StreetCut/releases/tag/v0.4.3) e aprilo nel Finder.
+1. Scarica lo ZIP della [release 0.5.0](https://github.com/giuseppelupo1979/StreetCut/releases/tag/v0.5.0) e aprilo nel Finder.
 2. Trascina **StreetCut.app** nella cartella **Applicazioni**. Per aggiornare una copia precedente, termina prima tutte le sessioni di StreetCut.
 3. Apri StreetCut. La build ha una firma locale ad hoc e non è notarizzata da Apple. Se macOS ne impedisce l’avvio, verifica la provenienza del pacchetto. Se riconosci il file e ti fidi della sorgente, dopo il primo tentativo apri **Impostazioni di Sistema → Privacy e sicurezza** e usa **Apri comunque** se disponibile. Puoi anche compilare dai sorgenti seguendo i passaggi qui sotto.
 4. Per esportare in MP4 installa FFmpeg. L’anteprima e l’esportazione XML funzionano anche senza FFmpeg. Final Cut Pro serve solo per aprire il progetto modificabile.
@@ -29,7 +31,7 @@ Per controllare l’integrità dello ZIP confronta il risultato di questo comand
 
 ```bash
 cd ~/Downloads
-shasum -a 256 StreetCut-0.4.3-macOS-arm64.zip
+shasum -a 256 StreetCut-0.5.0-macOS-arm64.zip
 ```
 
 ### FFmpeg per gli MP4
@@ -41,7 +43,7 @@ brew install ffmpeg
 ffmpeg -hide_banner -encoders | grep videotoolbox
 ```
 
-Verifica che compaiano `h264_videotoolbox` e `hevc_videotoolbox`. La versione 0.4.3 richiede invece `libx264` e `libx265`. StreetCut cerca l’eseguibile in `/opt/homebrew/bin/ffmpeg`, `/usr/local/bin/ffmpeg` e `/opt/local/bin/ffmpeg`. Una versione installata con MacPorts funziona se include i codificatori richiesti.
+Verifica che compaiano `h264_videotoolbox` e `hevc_videotoolbox`. Se mancano servono `libx264` e `libx265`, più lenti. StreetCut cerca l’eseguibile in `/opt/homebrew/bin/ffmpeg`, `/usr/local/bin/ffmpeg` e `/opt/local/bin/ffmpeg`. Una versione installata con MacPorts funziona se include i codificatori richiesti.
 
 ### Compilazione dai sorgenti
 
@@ -58,7 +60,7 @@ In alternativa scarica i sorgenti con **Code → Download ZIP**, estraili, entra
 
 ## Prima prova in un minuto
 
-Apri **Apri esempio • Palermo** e premi **Riproduci montaggio**. Le fotografie compaiono a 3,00 e 10,00 secondi (3,20 e 10,20 nella versione 0.4.3). Le scene illustrate e gli orari simulati sono già inclusi nell’app. Il video dimostrativo nel repository è una presentazione concettuale.
+Apri **Apri esempio • Palermo** e premi **Riproduci montaggio**. Le fotografie compaiono a 3,00 e 10,00 secondi. Le scene illustrate e gli orari simulati sono già inclusi nell’app. Il video dimostrativo nel repository è una presentazione illustrata, con interfaccia e dati simulati. I suoi sorgenti sono nella cartella [demo](demo).
 
 ## Preparare le cartelle
 
@@ -86,8 +88,6 @@ Subito sotto **Esporta per Final Cut Pro…**, premi **Esporta in MP4…**. Ogni
 
 ### Riprendere un’esportazione interrotta
 
-> Disponibile dalla versione 0.5.0.
-
 Il filmato viene preparato a pezzi. Se annulli, chiudi l’app o il Mac si spegne, i pezzi già pronti restano in una cartella nascosta accanto al file che stavi creando. Nel pannello a destra compare **Esportazione interrotta**.
 
 - **Riprendi** continua da dove era arrivata, con le foto e le impostazioni di allora. Funziona anche dopo aver riaperto l’app, senza scegliere di nuovo le cartelle.
@@ -102,7 +102,7 @@ Prima di salvare il risultato StreetCut lo rilegge. Conta i fotogrammi, confront
 
 Sotto la durata della timeline trovi una prima stima per il 4K H.265. Nella finestra di salvataggio **Dimensione stimata** si aggiorna quando cambi codec o risoluzione. Il calcolo usa la durata dopo i tagli e il flusso scelto dall’app, circa 60 Mbit/s per il 4K H.265 a 25 fps. Include l’audio ed esclude i pezzi temporanei, che occupano all’incirca altrettanto. Un montaggio con molte fotografie o scene semplici può pesare meno. Le uscite lunghe sono grandi: 40 minuti in 4K H.265 occupano circa 18 GB e durante l’esportazione ne servono circa 40 liberi. Se lo spazio non basta StreetCut lo dice prima di iniziare. In Full HD ne servono circa 16.
 
-Per gli MP4 serve FFmpeg, installato con Homebrew o MacPorts. Se la tua versione non include VideoToolbox, StreetCut usa libx264 e libx265, molto più lenti. Codifica con l’acceleratore, stima e distanza fra le foto descritte qui valgono dalla 0.5.0. Usa materiale SDR per questa versione.
+Per gli MP4 serve FFmpeg, installato con Homebrew o MacPorts. Se la tua versione non include VideoToolbox, StreetCut usa libx264 e libx265, molto più lenti. Usa materiale SDR per questa versione.
 
 I campi **Scarto**, **Prima del clic** e **Dopo il clic** aggiornano il montaggio mentre scrivi. Puoi usare la virgola o il punto decimale e avviare direttamente la riproduzione o l’esportazione senza premere Invio. Se il valore è incompleto, correggilo seguendo l’avviso nel pannello.
 
@@ -112,12 +112,10 @@ Nel pannello a destra, **Fotografie** imposta lo stile per l’intero montaggio.
 
 - **Cornice** offre Bianco caldo, Bianco, Grafite e Nessuna. Il bordo segue le proporzioni della foto, anche panoramica o verticale.
 - **Dati EXIF** offre Classico, Monospazio, Editoriale e Nascosti. In assenza di dati il margine è uniforme.
-- **Comparsa** decide come arriva la foto. **Stacco** la mostra e la toglie di netto. **Lampo** aggiunge un lampo bianco, poi la foto appare sul video sfocato con un lento avvicinamento e si dissolve. Nell’anteprima il video è solo scurito, nell’esportazione è anche sfocato. Le foto che durano meno di 0,6 secondi usano sempre lo stacco. Disponibile dalla 0.5.0.
+- **Comparsa** decide come arriva la foto. **Stacco** la mostra e la toglie di netto. **Lampo** aggiunge un lampo bianco, poi la foto appare sul video sfocato con un lento avvicinamento e si dissolve. Nell’anteprima il video è solo scurito, nell’esportazione è anche sfocato. Le foto che durano meno di 0,6 secondi usano sempre lo stacco.
 - **Clic** offre Classico, Discreto, Secco e Silenzioso. Il pulsante con l’altoparlante permette di ascoltare la scelta. Le tre varianti elaborano il suono di sistema Shutter di macOS. Il clic coincide con la comparsa della foto, incluso il ritardo impostato. Conserva Otturatore.wav insieme alle fotografie esportate. In Final Cut i clic sono clip audio separate.
 
 ## Sincronizzazione automatica
-
-> Disponibile dalla versione 0.5.0, per ora solo compilando dai sorgenti. Lo ZIP 0.4.3 non la contiene.
 
 Premi **Sincronizza da solo** nel pannello a destra. Al momento dello scatto lo schermo della fotocamera diventa nero. StreetCut cerca questi istanti nel video intorno all’orario di ogni foto e tiene lo scarto che si ripete uguale su più scatti. Alla fine indica il valore trovato e quanti scatti lo confermano. Puoi annullare durante la ricerca.
 
@@ -134,8 +132,8 @@ Se la videocamera divide una ripresa lunga in più file, come `VID_20261213_0855
 2. Controlla la data del video e delle foto. In assenza di metadati l'app segnala l'uso delle date del file. Un orario EXIF senza fuso viene interpretato nel fuso del Mac. La data QuickTime viene considerata l'inizio della ripresa.
 3. Per correggere gli orologi premi **Sincronizza da solo**. Per farlo a mano seleziona la miniatura, scegli il filmato, cerca lo scatto e premi Allinea lo scatto al cursore. Uno scarto positivo sposta tutte le foto in avanti. Non viene corretta la deriva progressiva.
 4. Deseleziona gli scatti indesiderati. Per impostazione iniziale StreetCut mantiene tutti i filmati integrali in sequenza. Attiva **Taglia intorno agli scatti** per digitare i secondi **Prima del clic** e **Dopo il clic**. Il riferimento è la comparsa della foto, anche con otturatore silenzioso. Il tempo dopo il clic include la foto e ne limita la durata se è più breve. Gli intervalli sovrapposti si uniscono. Due foto nello stesso fotogramma richiedono una scelta. Una foto vicina alla fine della clip può durare meno del previsto.
-5. Regola durata, ritardo ed EXIF. La frequenza originale viene letta dal video e utilizzata automaticamente in anteprima, MP4 e Final Cut, comprese le frequenze frazionarie. Per le riprese a frequenza variabile viene usato un valore nominale costante. Se la frequenza manca o le clip hanno frequenze diverse, StreetCut chiede di verificare i file. Valori iniziali 4K UHD, ritardo 0 s (0,2 s nella 0.4.3) e foto 3 s. Con i tagli attivi i valori iniziali sono 6 s prima del clic e 5 s dopo. Le frecce avanzano di un fotogramma della timeline. L'anteprima usa il tempo sorgente e può avere pause tra tagli.
-6. Esporta per Final Cut Pro e scegli una destinazione. Importa StreetCut.fcpxmld con File > Importa > XML in Final Cut Pro. Mantieni in posizione i filmati originali e la cartella Fotografie generata. Le clip fotografiche sono PNG 4K separati con eventuali EXIF impressi. Con **Lampo** sono invece filmati 4K già pronti, uno per foto, con lo sfondo già impresso: se li sposti sulla timeline lo sfondo non cambia. Questa forma non è ancora stata provata in Final Cut. I video sono collegati e conservano l'audio originale. L'esempio fa riferimento al video interno all'app.
+5. Regola durata, ritardo ed EXIF. La frequenza originale viene letta dal video e utilizzata automaticamente in anteprima, MP4 e Final Cut, comprese le frequenze frazionarie. Per le riprese a frequenza variabile viene usato un valore nominale costante. Se la frequenza manca o le clip hanno frequenze diverse, StreetCut chiede di verificare i file. Valori iniziali 4K UHD, ritardo 0 s e foto 3 s. Con i tagli attivi i valori iniziali sono 6 s prima del clic e 5 s dopo. Le frecce avanzano di un fotogramma della timeline. L'anteprima usa il tempo sorgente e può avere pause tra tagli.
+6. Esporta per Final Cut Pro e scegli una destinazione. Importa StreetCut.fcpxmld con File > Importa > XML in Final Cut Pro. Mantieni in posizione i filmati originali e la cartella Fotografie generata. Le clip fotografiche sono PNG 4K separati con eventuali EXIF impressi. Con **Lampo** sono invece filmati 4K già pronti, uno per foto, con lo sfondo già impresso: se li sposti sulla timeline lo sfondo non cambia. I video sono collegati e conservano l'audio originale. L'esempio fa riferimento al video interno all'app.
 
 ## Problemi comuni
 
@@ -158,9 +156,9 @@ Le sessioni non vengono salvate tra gli avvii, tranne le esportazioni MP4 interr
 
 ### Compatibilità Final Cut Pro
 
-Per un progetto esportato con una versione precedente, riavvia StreetCut 0.4.3 e genera un nuovo pacchetto. Il vecchio XML resta invariato. Ogni PNG è una fotografia senza durata intrinseca. La durata è specificata sulla timeline, con i clic collegati come elementi audio separati. Conserva anche Otturatore.wav se hai abilitato il suono.
+Per un progetto esportato con una versione precedente, apri StreetCut 0.5.0 e genera un nuovo pacchetto. Il vecchio XML resta invariato. Con **Stacco** ogni PNG è una fotografia senza durata intrinseca. La durata è specificata sulla timeline, con i clic collegati come elementi audio separati. Conserva anche Otturatore.wav se hai abilitato il suono.
 
-Il collaudo con Final Cut Pro 13 ha usato il filmato GO Ultra 4K a 29,97 fps, sei fotografie e sei clic. Sono state importate in librerie separate la versione integrale e quella con sei segmenti. La validazione dello schema da sola non verifica il comportamento di Final Cut. Per ripetere il collaudo, apri la timeline, controlla le sovrapposizioni e la traccia audio, riproduci il progetto, chiudi la libreria e riaprila.
+Il collaudo con Final Cut Pro 13 ha usato il filmato GO Ultra 4K a 29,97 fps, sei fotografie e sei clic. Sono state importate in librerie separate la versione integrale e quella con sei segmenti. Anche la comparsa **Lampo** è stata importata, riprodotta fino alla fine e riaperta, sia con il video integrale di Palermo sia con tre tratti di una passeggiata reale in 4K. La validazione dello schema da sola non verifica il comportamento di Final Cut. Per ripetere il collaudo, apri la timeline, controlla le sovrapposizioni e la traccia audio, riproduci il progetto, chiudi la libreria e riaprila.
 
 ## Sviluppo
 
