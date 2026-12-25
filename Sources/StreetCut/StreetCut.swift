@@ -107,6 +107,7 @@ struct Editor: View {
                 }
                 video = v; photos = p; movies = ms; stills = ps; selected = ps.first
                 excluded = []; edits = TimingEdits(); settings = Settings(); output = nil
+                syncNote = ""; syncFailed = false
                 let fallback = (ms+ps).filter{$0.source == "Data file"}.count
                 warning = demo ? "Esempio illustrato • orari ed EXIF simulati" : [fallback > 0 ? "Data file usata per \(fallback) elementi. Verifica gli orari.":"",bad.isEmpty ? "":"Illeggibili: "+bad.joined(separator:", ")].filter{!$0.isEmpty}.joined(separator:" ")
                 update();show(first)
@@ -115,6 +116,39 @@ struct Editor: View {
     }
     @LocalState private var rendering:Task<Void,Never>?
     @LocalState private var fraction = 0.0
+    @LocalState private var activity = ""
+    @LocalState private var syncNote = ""
+    @LocalState private var syncFailed = false
+    func synchronize() {
+        guard invalidField == nil else {return}
+        player.pause()
+        playingIndex = nil
+        let films = movies, config = settings, list = stills.filter{!excluded.contains($0.url)}
+        activity = "Ricerca degli scatti nel video"
+        busy = true
+        fraction = 0
+        rendering = Task { @MainActor in
+            // Asks macOS not to slow the search down while the window is hidden.
+            let awake = ProcessInfo.processInfo.beginActivity(options:.userInitiated,reason:"Sincronizzazione")
+            defer {ProcessInfo.processInfo.endActivity(awake); busy = false; rendering = nil}
+            do {
+                let results = try await Sync.background {
+                    try await Sync.measure(films,list,config) { value in
+                        Task { @MainActor in fraction = max(fraction,value) }
+                    }
+                }
+                let outcome = Sync.Outcome(results,photos:list,movies:films,settings:config)
+                syncNote = outcome.note
+                syncFailed = !outcome.complete
+                if let updated = outcome.settings {
+                    edits.text[.shift] = nil
+                    settings = updated
+                }
+            } catch is CancellationError {
+                return
+            } catch {self.error = error.localizedDescription}
+        }
+    }
     func preparePlan() -> Cut? {
         guard invalidField == nil else {return nil}
         update()
@@ -134,6 +168,7 @@ struct Editor: View {
         guard panel.runModal() == .OK,let url = panel.url else {return}
         let codec = options.codec
         let width = options.width
+        activity = "Esportazione MP4"
         busy = true
         fraction = 0
         rendering = Task { @MainActor in
@@ -167,7 +202,7 @@ struct Editor: View {
             if let dir = choose() {
                 url.wrappedValue = dir
                 player.pause();player.replaceCurrentItem(with:nil);active = nil;selected = nil
-                movies = [];stills = [];warning = "";output = nil;update()
+                movies = [];stills = [];warning = "";output = nil;syncNote = "";syncFailed = false;settings.offsets = [:];update()
             }
         } label:{
             HStack {
@@ -269,6 +304,7 @@ struct Editor: View {
         },set:{ raw in
             var config = settings
             edits.edit(field,raw,settings:&config)
+            if field == .shift {syncNote = "";syncFailed = false}
             settings = config
         })
     }
@@ -297,15 +333,22 @@ struct Editor: View {
                 Text(p.name).lineLimit(1)
                 Text(p.source+" • "+p.date.formatted(date:.numeric,time:.standard)).font(.caption).foregroundStyle(.secondary)
             }
+            Button(action:synchronize) {Label("Sincronizza da solo",systemImage:"wand.and.stars").frame(maxWidth:.infinity)}
+                .disabled(stills.isEmpty || movies.isEmpty || invalidField != nil)
+                .help("Cerca nel video gli istanti in cui lo schermo della fotocamera diventa nero e misura la differenza fra gli orologi.")
+            if !syncNote.isEmpty {
+                Text(syncNote).font(.caption).foregroundStyle(syncFailed ? Color.orange:.secondary).fixedSize(horizontal:false,vertical:true)
+            }
             HStack {
-                Text("Scarto (s)")
+                Text(settings.offsets.isEmpty ? "Scarto (s)":"Correzione (s)")
                 TextField("Secondi",text:timingText(.shift)).frame(width:90)
-                Button {edits.text[.shift] = nil;settings.shift = 0} label:{Image(systemName:"arrow.counterclockwise")}
+                Button {edits.text[.shift] = nil;settings.shift = 0;settings.offsets = [:];syncNote = "";syncFailed = false} label:{Image(systemName:"arrow.counterclockwise")}
+                    .help("Azzera la sincronizzazione")
             }
             Button("Allinea lo scatto al cursore"){
-                if let p = selected,let m = active {player.pause();edits.text[.shift] = nil;settings.shift = m.date.timeIntervalSince(p.date)+clock}
+                if let p = selected,let m = active {player.pause();edits.text[.shift] = nil;syncNote = "";syncFailed = false;settings.align(p,m,at:clock)}
             }.disabled(selected == nil || active == nil)
-            Text("Seleziona una foto, cerca il suo scatto nel video e allinea. La correzione vale per tutte le foto.").font(.caption).foregroundStyle(.secondary)
+            Text("Se preferisci farlo a mano, seleziona una foto, cerca il suo scatto nel video e allinea. "+(settings.offsets.isEmpty ? "La correzione vale per tutte le foto.":"La correzione vale per questa ripresa e questa fotocamera.")).font(.caption).foregroundStyle(.secondary)
             Divider()
             Text("Montaggio").font(.title3.bold())
             Toggle("Taglia intorno agli scatti",isOn:$settings.trim).toggleStyle(.checkbox)
@@ -370,7 +413,7 @@ struct Editor: View {
             if busy {
                 VStack(spacing:14) {
                     if let rendering {
-                        ProgressView("Esportazione MP4 • "+fraction.formatted(.percent.precision(.fractionLength(0))),value:fraction).frame(width:260)
+                        ProgressView(activity+" • "+fraction.formatted(.percent.precision(.fractionLength(0))),value:fraction).frame(width:260)
                         Button("Annulla"){rendering.cancel()}
                     } else {ProgressView("Elaborazione…")}
                 }.padding(30).background(.regularMaterial,in:RoundedRectangle(cornerRadius:14))

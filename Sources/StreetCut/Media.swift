@@ -43,12 +43,32 @@ struct Media: Identifiable, Hashable {
     var info = ""
     var audio = false
     var rate:FrameRate?
+    var camera = ""
+    // The EXIF time includes fractions of a second.
+    var precise = false
+    // Clips split by the camera during one recording share the same take.
+    var take = ""
     var id: URL { url }
     var name: String { url.lastPathComponent }
 }
+struct ClockKey:Hashable {
+    let take:String
+    let camera:String
+}
 struct Settings: Equatable {
-    var shift = 0.0, delay = 0.2, hold = 3.0, before = 6.0, after = 5.0
+    var shift = 0.0, delay = 0.0, hold = 3.0, before = 6.0, after = 5.0
     var style = PrintStyle(), shutter = Shutter.classic, trim = false
+    // Measured per recording and camera. The manual shift is added on top.
+    var offsets = [ClockKey:Double]()
+    func offset(_ key:ClockKey)->Double {shift+(offsets[key] ?? 0)}
+    func offset(_ movie:Media,_ photo:Media)->Double {offset(ClockKey(take:movie.take,camera:photo.camera))}
+    /// Makes the photo coincide with a moment of the movie. With several measured
+    /// clocks it corrects only the one involved, leaving the others untouched.
+    mutating func align(_ photo:Media,_ movie:Media,at seconds:Double) {
+        let value = movie.date.timeIntervalSince(photo.date)+seconds
+        if offsets.isEmpty {shift = value}
+        else {offsets[ClockKey(take:movie.take,camera:photo.camera)] = value-shift}
+    }
 }
 struct Shot: Identifiable {
     let photo: Media
@@ -72,11 +92,16 @@ struct Cut {
         guard let rate, movies.allSatisfy({$0.rate == rate}) else {return}
         let f = rate.value
         func frames(_ x:Double)->Int { Int((x*f).rounded()) }
+        var hits = [(photo:Media,movie:Media,at:Int)]()
+        for p in photos {
+            func time(_ m:Media)->Double {p.date.timeIntervalSince(m.date)+s.offset(m,p)}
+            guard let m = movies.last(where:{time($0) >= 0 && time($0) < $0.duration}) else { missing.append(p); continue }
+            hits.append((p,m,frames(time(m)+s.delay)))
+        }
+        // Offsets can differ between cameras, so order by position and not by EXIF time.
+        hits.sort{($0.at,$0.photo.date,$0.photo.name) < ($1.at,$1.photo.date,$1.photo.name)}
         var groups = [URL:[Shot]]()
-        for p in photos.sorted(by: {$0.date < $1.date}) {
-            let time = p.date.addingTimeInterval(s.shift)
-            guard let m = movies.last(where: {time >= $0.date && time < $0.date.addingTimeInterval($0.duration)}) else { missing.append(p); continue }
-            let at = frames(time.timeIntervalSince(m.date)+s.delay)
+        for (p,m,at) in hits {
             let end = min(rate.total(m.duration),at+frames(s.hold))
             guard at < end else { missing.append(p); continue }
             var list = groups[m.url] ?? []
@@ -111,7 +136,9 @@ enum Read {
         fmt.locale = Locale(identifier:"en_US_POSIX")
         fmt.dateFormat = "yyyy:MM:dd HH:mm:ss"
         if let off = ex["OffsetTimeOriginal"] as? String, let zone = TimeZone(abbreviation:"GMT"+off) { fmt.timeZone = zone }
-        let sub = Double("0."+((ex["SubsecTimeOriginal"] ?? ex["SubSecTimeOriginal"]) as? String ?? "0")) ?? 0
+        let digits = ((ex["SubsecTimeOriginal"] ?? ex["SubSecTimeOriginal"]) as? String ?? "").filter{("0"..."9").contains($0)}
+        let sub = Double("0."+digits) ?? 0
+        let model = ((props["{TIFF}"] as? [String:Any])?["Model"] as? String ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
         let date = fmt.date(from:ex["DateTimeOriginal"] as? String ?? "")?.addingTimeInterval(sub)
         var parts = [String]()
         if let x = ex["FocalLength"] as? Double { parts.append(String(format:"%.0f mm",x)) }
@@ -119,7 +146,7 @@ enum Read {
         if let x = ex["ExposureTime"] as? Double, x > 0 { parts.append(x < 1 ? String(format:"1/%.0f s",1/x) : "\(x) s") }
         if let x = (ex["ISOSpeedRatings"] as? [NSNumber])?.first { parts.append("ISO \(x)") }
         guard let stamp = date ?? (try? url.resourceValues(forKeys:[.contentModificationDateKey]))?.contentModificationDate else { return nil }
-        return Media(url:url,date:stamp,source:date == nil ? "Data file" : "EXIF",info:parts.joined(separator:"     "))
+        return Media(url:url,date:stamp,source:date == nil ? "Data file" : "EXIF",info:parts.joined(separator:"     "),camera:model,precise:date != nil && !digits.isEmpty)
     }
     static func movie(_ url:URL) async throws -> Media? {
         let a = AVURLAsset(url:url)
@@ -132,7 +159,29 @@ enum Read {
         var date: Date?
         if let item = try? await a.load(.creationDate) {date = try? await item.load(.dateValue)}
         guard let stamp = date ?? (try? url.resourceValues(forKeys:[.creationDateKey]))?.creationDate else {return nil}
-        return Media(url:url,date:stamp,source:date == nil ? "Data file" : "QuickTime", duration:duration,audio:audio,rate:rate)
+        return Media(url:url,date:stamp,source:date == nil ? "Data file" : "QuickTime", duration:duration,audio:audio,rate:rate,take:url.path)
+    }
+    /// Chains the clips of a recording split by the camera, for example
+    /// VID_20261213_085546_005 and _006. The date written in the following clips
+    /// can be seconds away from the real one, so it comes from the frames before.
+    static func join(_ movies:[Media]) -> [Media] {
+        func parts(_ m:Media)->(stamp:String,index:Int)? {
+            guard let x = m.name.firstMatch(of:#/(\d{8}_\d{6})_(\d+)\.[^.]+$/#), let i = Int(x.2) else {return nil}
+            return (String(x.1),i)
+        }
+        var list = movies.sorted{($0.date,parts($0)?.index ?? 0,$0.name) < ($1.date,parts($1)?.index ?? 0,$1.name)}
+        for i in list.indices.dropFirst() {
+            let last = list[i-1]
+            guard let a = parts(last), let b = parts(list[i]), a.stamp == b.stamp, b.index == a.index+1,
+                  let rate = last.rate, list[i].rate == rate else {continue}
+            let next = last.date.addingTimeInterval(Double(rate.total(last.duration))/rate.value)
+            // A larger distance means a missing clip, not an inaccurate date.
+            guard abs(next.timeIntervalSince(list[i].date)) < 10 else {continue}
+            list[i].date = next
+            list[i].take = last.take
+            list[i].source = "Continuazione"
+        }
+        return list
     }
     static func scan(_ video:URL,_ still:URL) async throws -> ([Media],[Media],[String]) {
         var movies = [Media](), photos = [Media](), errors = [String]()
@@ -148,7 +197,7 @@ enum Read {
                 }
             }
         }
-        return (movies.sorted{$0.date<$1.date},photos.sorted{$0.date<$1.date},errors)
+        return (join(movies),photos.sorted{$0.date<$1.date},errors)
     }
     static func image(_ u:URL, _ size:Int) -> NSImage? {
         guard let src = CGImageSourceCreateWithURL(u as CFURL,nil),

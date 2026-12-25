@@ -15,7 +15,11 @@ import AVFoundation
             precondition(rate.frame(at:Double(n)/rate.value) == n)
             precondition(rate.samples(n,48000) == 1001*48000)
         }
+        precondition(p.allSatisfy{!$0.camera.isEmpty || !$0.precise})
+        precondition(Cut(movies,p,Settings()).segments[0].shots.map(\.frame) == [75,250])
+        try await clocks(movies[0],URL(fileURLWithPath:CommandLine.arguments[1]))
         var s = Settings()
+        s.delay = 0.2
         let cut = Cut(movies,p,s)
         precondition(cut.count == 2 && cut.segments.count == 1 && cut.frames == 350)
         precondition(cut.segments[0].shots.map(\.frame) == [80,255])
@@ -29,6 +33,7 @@ import AVFoundation
         precondition(MP4.Estimate(Cut([hour],p,s)).bytes(width:3840,codec:.h265) > hevc)
         // Simulate successive text edits without a submit or focus change.
         var live = Settings()
+        live.delay = 0.2
         live.trim = true
         var edits = TimingEdits()
         edits.edit(.before,"1",settings:&live)
@@ -128,5 +133,110 @@ import AVFoundation
             }
         }
         print(dest.path)
+    }
+
+    // Split recordings, measured offsets and rejection of random coincidences.
+    static func clocks(_ sample:Media,_ folder:URL) async throws {
+        let origin = Date(timeIntervalSince1970:1_800_000_000), rate = FrameRate(30000,1001)
+        func clip(_ name:String,_ at:Double,_ frames:Int)->Media {
+            Media(url:folder.appendingPathComponent(name),date:origin.addingTimeInterval(at),source:"QuickTime",
+                  duration:Double(frames)/rate.value,rate:rate,take:folder.appendingPathComponent(name).path)
+        }
+        func photo(_ name:String,_ at:Double,_ camera:String = "X100VI")->Media {
+            Media(url:URL(fileURLWithPath:"/"+name),date:origin.addingTimeInterval(at),source:"EXIF",camera:camera,precise:true)
+        }
+        let length = 600, seconds = Double(length)/rate.value
+        // The second clip claims to start two seconds too late.
+        let a = clip("VID_20270115_080000_005.mp4",0,length), b = clip("VID_20270115_080000_006.mp4",seconds+2,length)
+        let joined = Read.join([b,a])
+        precondition(joined.map(\.name) == [a.name,b.name] && joined[0].take == joined[1].take)
+        precondition(abs(joined[1].date.timeIntervalSince(origin)-seconds) < 0.0001)
+        // A missing clip, a repeated index or a distant date keep their own time.
+        for other in [clip("VID_20270115_080000_007.mp4",50,length),clip("VID_20270115_080000_005.mov",21,length),clip("VID_20270115_080000_006.mp4",90,length),clip("GX010006.mp4",21,length)] {
+            let kept = Read.join([a,other])
+            precondition(kept[1].date == other.date && kept[0].take != kept[1].take)
+        }
+
+        // Two cameras with different clocks can swap the EXIF order.
+        var two = Settings()
+        two.offsets = [ClockKey(take:a.take,camera:"A"):3,ClockKey(take:a.take,camera:"B"):0]
+        let swapped = Cut([joined[0]],[photo("a.jpg",5,"A"),photo("b.jpg",6,"B")],two).segments[0].shots
+        precondition(swapped.map(\.photo.name) == ["b.jpg","a.jpg"] && swapped[0].end <= swapped[1].frame)
+        two.align(photo("b.jpg",6,"B"),joined[0],at:7)
+        precondition(two.offset(ClockKey(take:a.take,camera:"A")) == 3 && two.offset(ClockKey(take:a.take,camera:"B")) == 1)
+
+        // Real decoding: a small screen turns black at known frames, across two files.
+        let offset = -0.7
+        let blacks = [90,250,420,597,760,1000]
+        try await film(a.url,rate,0..<length,blacks)
+        try await film(b.url,rate,length..<2*length,blacks)
+        let shots = blacks.enumerated().map{photo("f\($0.offset).jpg",Double($0.element)/rate.value-offset)}
+        let found = try await Sync.measure(joined,shots,Settings()) {_ in}
+        precondition(found.count == 1 && found[0].confirmed == blacks.count)
+        precondition(abs((found[0].offset ?? 0)-offset) < 0.02)
+        let outcome = Sync.Outcome(found,photos:shots,movies:joined,settings:Settings())
+        precondition(outcome.complete && outcome.settings!.offsets.isEmpty)
+        let timed = Cut(joined,shots,outcome.settings!)
+        precondition(timed.segments[0].shots.map(\.frame) == [90,250,420,597])
+        precondition(timed.segments[1].shots.map(\.frame) == [160,400])
+        // A clock ten seconds away needs the wider search.
+        let far = shots.map{photo($0.name,$0.date.timeIntervalSince(origin)-10)}.filter{$0.date > origin}
+        let wide = try await Sync.measure(joined,far,Settings()) {_ in}
+        precondition(abs((wide[0].offset ?? 0)-offset-10) < 0.02)
+        // Shots unrelated to the video must not produce an offset.
+        let random = [2.1,7.9,13.2,22.7,30.3].enumerated().map{photo("r\($0.offset).jpg",$0.element)}
+        let refused = try await Sync.measure(joined,random,Settings()) {_ in}
+        precondition(refused.allSatisfy{!$0.reliable})
+        precondition(Sync.Outcome(refused,photos:random,movies:joined,settings:Settings()).settings == nil)
+        for m in [a,b] {try FileManager.default.removeItem(at:m.url)}
+        // Noise alone is refused, noise with a repeated delay is accepted.
+        var seed:UInt64 = 7
+        func dice(_ n:Int)->Int {seed = seed &* 6364136223846793005 &+ 1442695040888963407;return Int((seed>>33)%UInt64(n))}
+        let key = ClockKey(take:"t",camera:"c")
+        for reach in [100,375] {
+            for count in [5,12,36] {
+                for density in [1,4] {
+                    var wrong = 0, missed = 0
+                    let times = (1...count).map{Double($0)*100}, expected = times.map{Int($0*25)}
+                    for _ in 0..<200 {
+                        let noise = expected.map{e in (0..<reach*density/50).map{_ in Sync.Event(frame:e-reach+dice(2*reach+1),score:1)}}
+                        if Sync.vote(key,times,expected,noise,25,reach:reach).reliable {wrong += 1}
+                        let signal = noise.enumerated().map{$0.offset%5 < 3 ? $0.element+[Sync.Event(frame:expected[$0.offset]-25,score:9)]:$0.element}
+                        let r = Sync.vote(key,times,expected,signal,25,reach:reach)
+                        if abs((r.offset ?? 9)+1) > 0.05 {missed += 1}
+                    }
+                    precondition(wrong <= 4)
+                    if count == 36 {precondition(missed <= 4)}
+                }
+            }
+        }
+    }
+    static func film(_ url:URL,_ rate:FrameRate,_ range:Range<Int>,_ blacks:[Int]) async throws {
+        let w = 960, h = 540
+        let writer = try AVAssetWriter(outputURL:url,fileType:.mp4)
+        let input = AVAssetWriterInput(mediaType:.video,outputSettings:[AVVideoCodecKey:AVVideoCodecType.h264,AVVideoWidthKey:w,AVVideoHeightKey:h])
+        let pixels = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:[
+            kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey as String:w,kCVPixelBufferHeightKey as String:h])
+        writer.add(input)
+        precondition(writer.startWriting())
+        writer.startSession(atSourceTime:.zero)
+        for n in range {
+            while !input.isReadyForMoreMediaData {try await Task.sleep(nanoseconds:1_000_000)}
+            var made:CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil,pixels.pixelBufferPool!,&made)
+            let buffer = made!
+            CVPixelBufferLockBaseAddress(buffer,[])
+            let base = CVPixelBufferGetBaseAddress(buffer)!, stride = CVPixelBufferGetBytesPerRow(buffer)
+            memset(base,Int32(130+n%7),stride*h)
+            let black = blacks.contains{n >= $0 && n < $0+16}
+            for y in 200..<290 {memset(base+y*stride+400*4,black ? 2:210,130*4)}
+            CVPixelBufferUnlockBaseAddress(buffer,[])
+            let i = n-range.lowerBound
+            precondition(pixels.append(buffer,withPresentationTime:CMTime(value:CMTimeValue(i*rate.denominator),timescale:CMTimeScale(rate.numerator))))
+        }
+        input.markAsFinished()
+        writer.endSession(atSourceTime:CMTime(value:CMTimeValue(range.count*rate.denominator),timescale:CMTimeScale(rate.numerator)))
+        await writer.finishWriting()
+        precondition(writer.status == .completed)
     }
 }
