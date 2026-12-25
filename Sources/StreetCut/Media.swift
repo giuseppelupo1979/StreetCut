@@ -2,7 +2,7 @@ import AppKit
 import AVFoundation
 import ImageIO
 
-struct FrameRate:Hashable {
+struct FrameRate:Hashable,Codable {
     let numerator:Int
     let denominator:Int
     init(_ n:Int,_ d:Int = 1) {
@@ -35,7 +35,7 @@ struct FrameRate:Hashable {
     func frame(at seconds:Double)->Int {Int((seconds*value+0.000001).rounded(.down))}
 }
 
-struct Media: Identifiable, Hashable {
+struct Media: Identifiable, Hashable, Codable {
     var url: URL
     var date: Date
     var source: String
@@ -50,14 +50,17 @@ struct Media: Identifiable, Hashable {
     var take = ""
     var id: URL { url }
     var name: String { url.lastPathComponent }
+    // The file starts exactly where the previous one of the same take ends.
+    static let continuation = "Continuazione"
+    var continues: Bool { source == Media.continuation }
 }
-struct ClockKey:Hashable {
+struct ClockKey:Hashable,Codable {
     let take:String
     let camera:String
 }
-struct Settings: Equatable {
+struct Settings: Equatable, Codable {
     var shift = 0.0, delay = 0.0, hold = 3.0, before = 6.0, after = 5.0
-    var style = PrintStyle(), shutter = Shutter.classic, trim = false
+    var style = PrintStyle(), shutter = Shutter.classic, entrance = Entrance.cut, trim = false
     // Measured per recording and camera. The manual shift is added on top.
     var offsets = [ClockKey:Double]()
     func offset(_ key:ClockKey)->Double {shift+(offsets[key] ?? 0)}
@@ -70,23 +73,25 @@ struct Settings: Equatable {
         else {offsets[ClockKey(take:movie.take,camera:photo.camera)] = value-shift}
     }
 }
-struct Shot: Identifiable {
+struct Shot: Identifiable, Codable {
     let photo: Media
     let frame: Int
     var end: Int
     var id: URL { photo.url }
 }
-struct Segment {
+struct Segment: Codable {
     var movie: Media
     var start: Int, end: Int
     var shots: [Shot]
 }
-struct Cut {
+struct Cut: Codable {
     let rate:FrameRate?
     var segments: [Segment] = []
     var missing: [Media] = []
     /// Photos preceded by less than one second of footage after the previous one.
     var crowded: [Media] = []
+    /// Photos taken less than one second after a recording starts.
+    var early: [Media] = []
     var count: Int { segments.reduce(0){$0+$1.shots.count} }
     var frames: Int { segments.reduce(0){$0+$1.end-$1.start} }
     init(_ movies:[Media], _ photos:[Media], _ s: Settings) {
@@ -108,12 +113,21 @@ struct Cut {
             guard at < end else { missing.append(p); continue }
             var list = groups[m.url] ?? []
             if let last = list.last, last.frame == at { missing.append(p); continue }
-            if let last = list.last {
-                list[list.count-1].end = min(last.end,last.frame+Cut.room(at-last.frame,f))
-                if at-list[list.count-1].end < frames(1) {crowded.append(p)}
-            }
             list.append(Shot(photo:p,frame:at,end:end))
             groups[m.url] = list
+        }
+        for (i,m) in movies.enumerated() {
+            // Split files of one recording follow each other without a scene change.
+            let before = i > 0 && m.continues && movies[i-1].take == m.take ? movies[i-1] : nil
+            for (j,shot) in (groups[m.url] ?? []).enumerated() {
+                let owner = j > 0 ? m : before
+                if let owner, let last = j > 0 ? groups[m.url]![j-1] : groups[owner.url]?.last {
+                    let gap = (j > 0 ? 0 : rate.total(owner.duration))+shot.frame-last.frame
+                    let end = min(last.end,last.frame+Cut.room(gap,f))
+                    groups[owner.url]![j > 0 ? j-1 : groups[owner.url]!.count-1].end = end
+                    if gap-(end-last.frame) < frames(1) {crowded.append(shot.photo)}
+                } else if shot.frame < frames(1), before == nil || s.trim {early.append(shot.photo)}
+            }
         }
         for m in movies {
             let total = rate.total(m.duration)
@@ -135,12 +149,12 @@ struct Cut {
 extension Cut {
     /// Frames available to a photo when another one follows after `gap` frames.
     /// One second of footage must show the scene of the next shot, otherwise that
-    /// photo seems to belong to the previous scene. Close shots keep a short break.
+    /// photo seems to belong to the previous scene. When the shots are closer the photo
+    /// keeps 1.5 seconds and the rest is footage, down to a break of five frames.
     static func room(_ gap:Int,_ fps:Double)->Int {
-        let wide = gap-Int(fps.rounded())
-        if wide >= Int((1.5*fps).rounded()) {return wide}
         let tight = gap-5
-        return tight >= Int((0.6*fps).rounded()) ? tight : gap
+        guard tight >= Int((0.6*fps).rounded()) else {return gap}
+        return min(tight,max(gap-Int(fps.rounded()),Int((1.5*fps).rounded())))
     }
 }
 enum Read {
@@ -195,7 +209,7 @@ enum Read {
             guard abs(next.timeIntervalSince(list[i].date)) < 10 else {continue}
             list[i].date = next
             list[i].take = last.take
-            list[i].source = "Continuazione"
+            list[i].source = Media.continuation
         }
         return list
     }

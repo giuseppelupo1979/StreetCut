@@ -33,24 +33,28 @@ struct PrintPreview:View {
     struct Request:Equatable {
         let photo:Media
         let style:PrintStyle
+        var backing = true
     }
     let request:Request
     let visible:Bool
+    /// Approximates the flash effect: the footage is darkened but not blurred.
+    var look = Entrance.Look()
     let onDisplay:()->Void
     @LocalState private var rendered:Request?
     @LocalState private var image:NSImage?
     var body:some View {
         ZStack {
             if visible, rendered == request, let image {
-                Color.black
-                Image(nsImage:image).resizable().scaledToFit()
+                if request.backing {Color.black} else {Color.black.opacity((1-Entrance.dim)*look.veil)}
+                Image(nsImage:image).resizable().scaledToFit().scaleEffect(look.scale).opacity(look.opacity)
+                Color.white.opacity(look.flash)
             }
         }
         .allowsHitTesting(false)
         .task(id:request) {
             let input = request
             let cg = await Task.detached {
-                try? Export.render(input.photo,input.style,width:1920).cgImage
+                try? Export.render(input.photo,input.style,width:1920,backing:input.backing).cgImage
             }.value
             guard !Task.isCancelled else {return}
             if let cg {

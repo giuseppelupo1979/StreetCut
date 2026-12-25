@@ -33,7 +33,7 @@ extension MP4 {
         resolution.selectItem(at:1)
         encoding.addItems(withTitles:MP4.Codec.allCases.map(\.rawValue))
         encoding.selectItem(withTitle:MP4.Codec.h265.rawValue)
-        let note = NSTextField(labelWithString:"Stima indicativa del solo MP4, esclusi i file temporanei.")
+        let note = NSTextField(labelWithString:"Stima indicativa. Durante l’esportazione serve circa il doppio dello spazio.")
         note.font = .systemFont(ofSize:NSFont.smallSystemFontSize)
         note.textColor = .secondaryLabelColor
         sizeLabel.font = .monospacedDigitSystemFont(ofSize:13,weight:.semibold)

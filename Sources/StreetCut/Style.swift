@@ -1,7 +1,7 @@
 import AppKit
 import AVFoundation
 
-enum Border:String,CaseIterable {
+enum Border:String,CaseIterable,Codable {
     case paper = "Bianco caldo", white = "Bianco", graphite = "Grafite", none = "Nessuna"
     var color:NSColor {
         switch self {
@@ -12,7 +12,7 @@ enum Border:String,CaseIterable {
         }
     }
 }
-enum Caption:String,CaseIterable {
+enum Caption:String,CaseIterable,Codable {
     case classic = "Classico", mono = "Monospazio", book = "Editoriale", off = "Nascosti"
     var font:NSFont {
         switch self {
@@ -22,12 +22,41 @@ enum Caption:String,CaseIterable {
         }
     }
 }
-struct PrintStyle:Equatable {
+struct PrintStyle:Equatable,Codable {
     var border = Border.paper
     var caption = Caption.classic
 }
 
-enum Shutter:String,CaseIterable {
+/// How a photo appears and leaves.
+enum Entrance:String,CaseIterable,Codable {
+    case cut = "Stacco", flash = "Lampo"
+
+    /// State of the flash effect, `t` seconds after the shot. The curves come from
+    /// style A of the montaggio-pov-street skill.
+    struct Look:Equatable {
+        /// Blurred and darkened footage behind the print.
+        var veil = 1.0
+        var opacity = 1.0, scale = 1.0
+        var flash = 0.0
+    }
+    static let dim = 0.45
+    /// Very short photos keep the plain cut: there is no room for an animation.
+    func animates(_ duration:Double)->Bool {self == .flash && duration >= 0.6}
+    func look(_ t:Double,_ duration:Double)->Look {
+        guard animates(duration) else {return Look()}
+        func unit(_ x:Double)->Double {min(1,max(0,x))}
+        func soft(_ x:Double)->Double {let v = unit(x);return v*v*(3-2*v)}
+        let pace = min(1,duration/1.5)
+        let enter = 1-pow(1-unit(t/(0.35*pace)),3)
+        let stay = 1-soft((t-(duration-0.05-0.4*pace))/(0.4*pace))
+        // The slow zoom ends inside the frame whatever the duration.
+        let zoom = 0.97+min(0.012,0.03/duration)*t
+        return Look(veil:enter*stay,opacity:min(1,t/0.08+0.4)*stay,scale:zoom*(0.9+0.1*enter),
+                    flash:t < 0.05 ? 0.75:0.75*unit(1-(t-0.05)/0.22))
+    }
+}
+
+enum Shutter:String,CaseIterable,Codable {
     case classic = "Classico", soft = "Discreto", crisp = "Secco", off = "Silenzioso"
     // Prepare the same PCM sample for playback and the connected audio clips.
     func write(_ url:URL) throws -> (frames:Int,rate:Int,channels:Int) {

@@ -62,6 +62,14 @@ struct Editor: View {
         let f = cut.rate?.frame(at:clock) ?? 0
         return cut.segments.first{$0.movie == active && f >= $0.start && f < $0.end}?.shots.first{f >= $0.frame && f < $0.end}
     }
+    var length:Double {upcoming.map{Double($0.end-$0.frame)/fps} ?? 0}
+    var animated:Bool {settings.entrance.animates(length)}
+    /// While paused the photo is shown settled, without the flash.
+    var look:Entrance.Look {
+        guard let shot = upcoming else {return .init()}
+        let t = clock-Double(shot.frame)/fps
+        return settings.entrance.look(player.rate == 0 ? min(max(t,0.35),max(0.35,length-0.45)):max(0,t),length)
+    }
     func playSegment(_ index:Int) {
         guard cut.segments.indices.contains(index) else {player.pause();playingIndex = nil;return}
         let seg = cut.segments[index]
@@ -117,6 +125,13 @@ struct Editor: View {
     @LocalState private var rendering:Task<Void,Never>?
     @LocalState private var fraction = 0.0
     @LocalState private var activity = ""
+    @LocalState private var pending:MP4.Job?
+    @LocalState private var pendingSize = ""
+    func refreshPending() {
+        pending = MP4.Pending.latest()
+        pendingSize = pending.map{ByteCountFormatter.string(fromByteCount:MP4.Pending.size($0),countStyle:.file)} ?? ""
+    }
+    @LocalState private var report:MP4.Report?
     @LocalState private var syncNote = ""
     @LocalState private var syncFailed = false
     func synchronize() {
@@ -168,32 +183,65 @@ struct Editor: View {
         guard panel.runModal() == .OK,let url = panel.url else {return}
         let codec = options.codec
         let width = options.width
+        run(MP4.Job(cut:plan,settings:config,destination:url,width:width,codec:codec))
+    }
+    /// Also resumes an interrupted export: the finished parts are found by name.
+    func run(_ job:MP4.Job) {
+        player.pause()
+        playingIndex = nil
         activity = "Esportazione MP4"
         busy = true
         fraction = 0
+        report = nil
+        MP4.Pending.add(job)
         rendering = Task { @MainActor in
-            defer {busy = false; rendering = nil}
+            // Asks macOS not to sleep or slow down during a long export.
+            let awake = ProcessInfo.processInfo.beginActivity(options:.userInitiated,reason:"Esportazione")
+            defer {ProcessInfo.processInfo.endActivity(awake); busy = false; rendering = nil
+                // Nothing to resume when no part was finished.
+                if !FileManager.default.fileExists(atPath:job.folder.path) {MP4.Pending.forget(job)}
+                refreshPending()}
             do {
-                try await MP4.write(plan,config,url,width:width,codec:codec) { value in
-                    Task { @MainActor in fraction = value }
+                report = try await Sync.background {
+                    try await MP4.write(job) { value,stage in
+                        Task { @MainActor in
+                            fraction = max(fraction,value)
+                            activity = stage
+                        }
+                    }
                 }
-                output = url
-                NSWorkspace.shared.activateFileViewerSelecting([url])
+                MP4.Pending.forget(job)
+                output = job.destination
+                NSWorkspace.shared.activateFileViewerSelecting([job.destination])
             } catch is CancellationError {
                 return
             } catch {self.error = error.localizedDescription}
         }
     }
+    func discard(_ job:MP4.Job) {
+        do {try MP4.Pending.delete(job)}
+        catch {self.error = error.localizedDescription}
+        refreshPending()
+    }
     func export() {
         guard let plan = preparePlan(),let folder = choose() else {return}
         busy = true;player.pause()
         let config = settings
-        Task {
-            defer {busy = false}
+        activity = "Preparazione delle foto"
+        fraction = 0
+        report = nil
+        rendering = Task { @MainActor in
+            defer {busy = false; rendering = nil}
             do {
-                let url = try await Task.detached {try Export.write(plan,config,folder)}.value
+                let url = try await Sync.background {
+                    try await Export.write(plan,config,folder) { value in
+                        Task { @MainActor in fraction = max(fraction,value) }
+                    }
+                }
                 output = url
                 NSWorkspace.shared.activateFileViewerSelecting([url])
+            } catch is CancellationError {
+                return
             } catch {self.error = error.localizedDescription}
         }
     }
@@ -255,7 +303,7 @@ struct Editor: View {
                 if active != nil {
                     MoviePreview(player:player)
                     if overlay, let photo = inspectPrint ? selected : upcoming?.photo {
-                        PrintPreview(request:.init(photo:photo,style:settings.style),visible:inspectPrint || current != nil) {
+                        PrintPreview(request:.init(photo:photo,style:settings.style,backing:inspectPrint || !animated),visible:inspectPrint || current != nil,look:inspectPrint ? .init():look) {
                             if !inspectPrint && player.rate > 0 {listen()}
                         }
                     }
@@ -282,6 +330,10 @@ struct Editor: View {
                     Text(cut.crowded.count == 1 ? "1 ravvicinata":"\(cut.crowded.count) ravvicinate").foregroundStyle(.orange)
                         .help("Fra queste foto e la precedente resta meno di un secondo di video. Sembreranno scattate nella stessa scena: valuta di escluderne una.")
                 }
+                if !cut.early.isEmpty {
+                    Text("\(cut.early.count) a inizio ripresa").foregroundStyle(.orange)
+                        .help("Queste foto compaiono a meno di un secondo dall’inizio della ripresa: la loro scena si vede appena e possono sembrare scattate in quella precedente.")
+                }
                 Text("\(cut.missing.count) da verificare").foregroundStyle(cut.missing.isEmpty ? Color.secondary:.orange)
             }
             ScrollView(.horizontal) {
@@ -295,7 +347,8 @@ struct Editor: View {
                                 }
                             } label:{Still(url:p.url,size:260).frame(width:128,height:76).background(.black)}.buttonStyle(.plain)
                             Toggle(p.name,isOn:Binding(get:{!excluded.contains(p.url)},set:{yes in if yes {excluded.remove(p.url)} else {excluded.insert(p.url)};update()})).lineLimit(1).frame(width:128,alignment:.leading)
-                            Text(cut.missing.contains(p) ? "Da verificare":p.date.formatted(date:.omitted,time:.standard)+(cut.crowded.contains(p) ? " • ravvicinata":"")).font(.caption).foregroundStyle(cut.missing.contains(p) || cut.crowded.contains(p) ? Color.orange:.secondary)
+                            let note = cut.crowded.contains(p) ? " • ravvicinata":cut.early.contains(p) ? " • inizio ripresa":""
+                            Text(cut.missing.contains(p) ? "Da verificare":p.date.formatted(date:.omitted,time:.standard)+note).font(.caption).lineLimit(1).foregroundStyle(cut.missing.contains(p) || !note.isEmpty ? Color.orange:.secondary)
                         }.padding(6).background(selected == p ? Color.orange.opacity(0.23):Color.white.opacity(0.04),in:RoundedRectangle(cornerRadius:8))
                     }
                 }
@@ -376,6 +429,9 @@ struct Editor: View {
             Picker("Dati EXIF",selection:$settings.style.caption) {
                 ForEach(Caption.allCases,id:\.self){Text($0.rawValue).tag($0)}
             }
+            Picker("Comparsa",selection:$settings.entrance) {
+                ForEach(Entrance.allCases,id:\.self){Text($0.rawValue).tag($0)}
+            }.help("Stacco: la foto compare e sparisce di netto. Lampo: un lampo bianco, poi la foto sul video sfocato. Nell’anteprima il video è solo scurito.")
             HStack {
                 Picker("Clic",selection:$settings.shutter) {
                     ForEach(Shutter.allCases,id:\.self){Text($0.rawValue).tag($0)}
@@ -402,10 +458,24 @@ struct Editor: View {
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
+            if let pending {
+                VStack(alignment:.leading,spacing:6) {
+                    Text("Esportazione interrotta").bold()
+                    Text(pending.destination.lastPathComponent+" • parti pronte "+pendingSize)
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Button("Riprendi"){run(pending)}.help("Continua con le foto e le impostazioni di allora.")
+                        Button("Elimina le parti"){discard(pending)}.help("Libera lo spazio. Foto e filmati originali non vengono toccati.")
+                    }
+                }.padding(10).frame(maxWidth:.infinity,alignment:.leading).background(.orange.opacity(0.14),in:RoundedRectangle(cornerRadius:8))
+            }
             VStack(spacing:8) {
                 Button(action:export) {Text("Esporta per Final Cut Pro…").frame(maxWidth:.infinity)}
                 Button(action:exportMP4) {Text("Esporta in MP4…").frame(maxWidth:.infinity)}
             }.controlSize(.large).buttonStyle(.borderedProminent).disabled(cut.count == 0 || invalidField != nil)
+            if let report {
+                Text(report.note).font(.caption).foregroundStyle(report.good ? Color.secondary:.orange).fixedSize(horizontal:false,vertical:true)
+            }
             if let output {Button("Mostra ultima esportazione"){NSWorkspace.shared.activateFileViewerSelecting([output])}.buttonStyle(.link)}
         }.padding(18)
         }.frame(width:267)
@@ -433,6 +503,7 @@ struct Editor: View {
             }
         }
         .onChange(of:overlay){if !overlay {inspectPrint = false}}
+        .onAppear{refreshPending()}
         .onChange(of:settings.shutter,initial:true){try? clicks.prepare(settings.shutter)}
         .onReceive(tick){_ in
             if let item = player.currentItem, item.status == .failed || item.error != nil {
