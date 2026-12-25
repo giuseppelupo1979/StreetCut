@@ -5,10 +5,28 @@ enum MP4 {
         case h264 = "H.264 (AVC)"
         case h265 = "H.265 (HEVC)"
 
-        var encoder:[String] {
+        /// Video bitrate in Mbit/s. Chosen by VMAF on a real GO Ultra walk at 25 fps
+        /// (average about 97 in 4K) and scaled sublinearly with the frame rate.
+        func megabits(width:Int,fps:Double)->Double {
+            let base:Double
+            switch (width,self) {
+            case (3840,.h265): base = 60
+            case (3840,.h264): base = 100
+            case (_,.h265): base = 24
+            case (_,.h264): base = 36
+            }
+            return base*sqrt(fps/25)
+        }
+        var hardware:String {self == .h264 ? "h264_videotoolbox" : "hevc_videotoolbox"}
+        /// The Mac media engine is several times faster. The software encoder is used
+        /// only when this FFmpeg was built without VideoToolbox.
+        func encoder(width:Int,fps:Double,fast:Bool)->[String] {
+            let rate = Int((megabits(width:width,fps:fps)*1000).rounded())
+            let limits = ["-b:v","\(rate)k","-maxrate","\(rate*8/5)k","-bufsize","\(rate*2)k","-g",String(Int((fps*2).rounded()))]
+            if fast {return ["-c:v",hardware,"-allow_sw","1"]+limits}
             switch self {
-            case .h264: return ["-c:v","libx264","-preset","veryfast","-crf","18"]
-            case .h265: return ["-c:v","libx265","-preset","veryfast","-crf","23","-x265-params","log-level=error"]
+            case .h264: return ["-c:v","libx264","-preset","veryfast"]+limits
+            case .h265: return ["-c:v","libx265","-preset","veryfast","-x265-params","log-level=error"]+limits
             }
         }
         // Keep the Apple-compatible HEVC tag when remuxing multiple segments.
@@ -19,12 +37,24 @@ enum MP4 {
         let message:String
         var errorDescription:String? {message}
     }
+    static func encoders(_ executable:String)->String {
+        let process = Process(), pipe = Pipe()
+        process.executableURL = URL(fileURLWithPath:executable)
+        process.arguments = ["-hide_banner","-encoders"]
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else {return ""}
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding:data,as:UTF8.self)
+    }
     static func write(_ cut:Cut,_ s:Settings,_ destination:URL,width:Int,codec:Codec,progress:@escaping @Sendable (Double)->Void) async throws {
         guard let rate = cut.rate, cut.frames > 0 else {throw Failure(message:"Frequenza video non disponibile.")}
         let fm = FileManager.default
         guard let executable = ["/opt/homebrew/bin/ffmpeg","/usr/local/bin/ffmpeg","/opt/local/bin/ffmpeg"].first(where:fm.isExecutableFile(atPath:)) else {
             throw Failure(message:"Serve FFmpeg. Installa FFmpeg con Homebrew e riprova.")
         }
+        let fast = encoders(executable).contains(" "+codec.hardware+" ")
         let target = destination.resolvingSymlinksInPath().standardizedFileURL
         guard !cut.segments.contains(where:{$0.movie.url.resolvingSymlinksInPath().standardizedFileURL == target}) else {
             throw Failure(message:"Scegli un nome diverso dal filmato sorgente.")
@@ -75,7 +105,7 @@ enum MP4 {
             let count = seg.end-seg.start
             guard count > 0 else {continue}
             let duration = seconds(count)
-            var args = ["-ss",seconds(seg.start),"-i",seg.movie.url.path]
+            var args = (fast ? ["-hwaccel","videotoolbox"] : [])+["-ss",seconds(seg.start),"-i",seg.movie.url.path]
             var filters = ["[0:v:0]fps=\(fps),scale=\(width):\(height):force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv,pad=\(width):\(height):(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=1,trim=end_frame=\(count)[v0]"]
             let source = seg.movie.audio ? "[0:a:0]aresample=48000:async=1:first_pts=0,apad" : "anullsrc=r=48000:cl=stereo"
             filters.append(source+",aformat=channel_layouts=stereo,atrim=duration="+duration+"[a0]")
@@ -107,7 +137,7 @@ enum MP4 {
             }
             let part = "parte-\(index).mov"
             args += ["-filter_complex",filters.joined(separator:";"),"-map","[v\(n)]","-map",sound ? "[a]" : "[a0]","-t",duration]
-            args += codec.encoder + codec.tag
+            args += codec.encoder(width:width,fps:rate.value,fast:fast) + codec.tag
             args += ["-pix_fmt","yuv420p","-ar","48000","-ac","2"]
             args += multi ? ["-c:a","pcm_s16le",part] : audio+[result.path]
             try await run(args,start:done,count:count)

@@ -54,6 +54,23 @@ import AVFoundation
         precondition(edits.invalidField(in:live) == nil)
         edits.edit(.shift,"-",settings:&live)
         precondition(edits.invalidField(in:live) == .shift)
+        // The scene of each shot stays visible for a second before its photo.
+        func series(_ gaps:[Double])->Cut {
+            var at = 1.0
+            let list = ([0]+gaps).enumerated().map { i,gap in
+                at += gap
+                return Media(url:URL(fileURLWithPath:"/s\(i).jpg"),date:movies[0].date.addingTimeInterval(at),source:"EXIF")
+            }
+            return Cut(movies,list,Settings())
+        }
+        func breaks(_ cut:Cut)->[Int] {
+            let list = cut.segments[0].shots
+            return zip(list,list.dropFirst()).map{$1.frame-$0.end}
+        }
+        precondition(breaks(series([4,3.2,2.6])) == [25,25,25] && series([4,3.2,2.6]).crowded.isEmpty)
+        precondition(breaks(series([5])) == [50])
+        precondition(breaks(series([2])) == [5] && series([2]).crowded.map(\.name) == ["s1.jpg"])
+        precondition(breaks(series([0.4])) == [0] && series([0.4]).count == 2)
         s.trim = true
         let merged = Cut(movies,p,s)
         precondition(merged.segments.count == 1 && merged.frames == 350)
@@ -128,6 +145,16 @@ import AVFoundation
                     let size = try await videoTracks[0].load(.naturalSize)
                     let formats = try await videoTracks[0].load(.formatDescriptions)
                     precondition(size.width == CGFloat(width))
+                    // Every frame survives the encoding and the join of the segments.
+                    let reader = try AVAssetReader(asset:asset)
+                    let output = AVAssetReaderTrackOutput(track:videoTracks[0],outputSettings:nil)
+                    reader.add(output)
+                    precondition(reader.startReading())
+                    var frames = 0
+                    while let sample = output.copyNextSampleBuffer() {frames += CMSampleBufferGetNumSamples(sample)}
+                    precondition(frames == plan.frames)
+                    let written = try FileManager.default.attributesOfItem(atPath:video.path)[.size] as! Int
+                    precondition(Double(written) < 1.5*Double(MP4.Estimate(plan).bytes(width:width,codec:codec)))
                     precondition(CMFormatDescriptionGetMediaSubType(formats[0]) == (codec == .h265 ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264))
                 }
             }

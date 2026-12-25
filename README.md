@@ -38,10 +38,10 @@ Se hai [Homebrew](https://brew.sh/it/), apri Terminale ed esegui
 
 ```bash
 brew install ffmpeg
-ffmpeg -hide_banner -encoders | grep -E 'libx264 |libx265 '
+ffmpeg -hide_banner -encoders | grep videotoolbox
 ```
 
-Verifica che compaiano entrambi i codificatori. StreetCut cerca l’eseguibile in `/opt/homebrew/bin/ffmpeg`, `/usr/local/bin/ffmpeg` e `/opt/local/bin/ffmpeg`. Una versione installata con MacPorts funziona se include i codificatori richiesti.
+Verifica che compaiano `h264_videotoolbox` e `hevc_videotoolbox`. La versione 0.4.3 richiede invece `libx264` e `libx265`. StreetCut cerca l’eseguibile in `/opt/homebrew/bin/ffmpeg`, `/usr/local/bin/ffmpeg` e `/opt/local/bin/ffmpeg`. Una versione installata con MacPorts funziona se include i codificatori richiesti.
 
 ### Compilazione dai sorgenti
 
@@ -82,11 +82,11 @@ Salva i risultati fuori dalla cartella dei video. In questo modo una nuova anali
 
 ## Esportazione rapida in MP4
 
-Subito sotto **Esporta per Final Cut Pro…**, premi **Esporta in MP4…**. Ogni esportazione propone **4K UHD (3840 × 2160)** e **H.265 (HEVC)**. Puoi scegliere Full HD e H.264 (AVC) nei menu della finestra di salvataggio. H.265 può richiedere più tempo e la dimensione finale dipende dal contenuto. Entrambi i codec sono disponibili alle due risoluzioni. Il filmato con audio AAC stereo segue i tagli, la frequenza e lo stile scelti. Puoi annullare durante il rendering. Al termine Finder mostra il filmato.
+Subito sotto **Esporta per Final Cut Pro…**, premi **Esporta in MP4…**. Ogni esportazione propone **4K UHD (3840 × 2160)** e **H.265 (HEVC)**. Puoi scegliere Full HD e H.264 (AVC) nei menu della finestra di salvataggio. La codifica usa l’acceleratore video del Mac. Su un M1 Max un minuto di 4K richiede circa 25 secondi. Entrambi i codec sono disponibili alle due risoluzioni. Il filmato con audio AAC stereo segue i tagli, la frequenza e lo stile scelti. Puoi annullare durante il rendering. Al termine Finder mostra il filmato.
 
-Sotto la durata della timeline trovi una prima stima per il 4K H.265. Nella finestra di salvataggio **Dimensione stimata** si aggiorna quando cambi codec o risoluzione. Il calcolo usa la durata dopo i tagli, la frequenza, il tempo occupato dalle fotografie e valori di riferimento dalle prove GO Ultra. Include l’audio ed esclude i file temporanei. Movimento, rumore e dettaglio possono cambiare molto il peso reale. Lascia spazio libero aggiuntivo sul disco che scegli.
+Sotto la durata della timeline trovi una prima stima per il 4K H.265. Nella finestra di salvataggio **Dimensione stimata** si aggiorna quando cambi codec o risoluzione. Il calcolo usa la durata dopo i tagli e il flusso scelto dall’app, circa 60 Mbit/s per il 4K H.265 a 25 fps. Include l’audio ed esclude i file temporanei. Un montaggio con molte fotografie o scene semplici può pesare meno. Le uscite lunghe sono grandi: 40 minuti in 4K H.265 occupano circa 18 GB. Lascia spazio libero aggiuntivo sul disco che scegli.
 
-Per gli MP4 serve FFmpeg con libx264 per AVC e libx265 per HEVC, installato con Homebrew o MacPorts. Il montaggio a più segmenti usa spazio temporaneo nella cartella di destinazione. Usa materiale SDR per questa versione.
+Per gli MP4 serve FFmpeg, installato con Homebrew o MacPorts. Se la tua versione non include VideoToolbox, StreetCut usa libx264 e libx265, molto più lenti. Codifica con l’acceleratore, stima e distanza fra le foto descritte qui valgono dalla 0.5.0. Il montaggio a più segmenti usa spazio temporaneo nella cartella di destinazione. Usa materiale SDR per questa versione.
 
 I campi **Scarto**, **Prima del clic** e **Dopo il clic** aggiornano il montaggio mentre scrivi. Puoi usare la virgola o il punto decimale e avviare direttamente la riproduzione o l’esportazione senza premere Invio. Se il valore è incompleto, correggilo seguendo l’avviso nel pannello.
 
@@ -126,7 +126,8 @@ Se la videocamera divide una ripresa lunga in più file, come `VID_20261213_0855
 |---|---|
 | Una foto è indicata come **Da verificare** | Confronta l’ora EXIF con l’intervallo del filmato. Controlla se il ritardo porta la foto oltre la fine o se un altro scatto occupa lo stesso fotogramma. |
 | Le foto appaiono tutte in anticipo o in ritardo | Premi **Sincronizza da solo**. Se non basta, verifica fuso orario e metadati e correggi lo scarto con uno scatto di riferimento. Se gli orologi sono sincronizzati, lascia lo scarto a zero. |
-| Uno scatto dura meno del previsto | Controlla lo scatto successivo, la fine della ripresa e il valore **Dopo il clic**. |
+| Uno scatto dura meno del previsto | Controlla lo scatto successivo, la fine della ripresa e il valore **Dopo il clic**. Fra due foto vicine StreetCut lascia almeno un secondo di video, così si vede la scena del secondo scatto. |
+| Una foto è indicata come **ravvicinata** | Fra questa foto e la precedente resta meno di un secondo di video. Sembrerà scattata nella stessa scena: valuta di escluderne una. |
 | La scansione rifiuta i filmati | Verifica la riproducibilità in macOS, la presenza dei file al primo livello e che le clip abbiano la stessa frequenza. |
 | Il clic non è disponibile | Verifica il suono di sistema Shutter oppure scegli **Silenzioso**. |
 | L’esportazione MP4 non parte | Controlla FFmpeg, il codificatore scelto, lo spazio disponibile e i permessi di scrittura nella cartella di destinazione. |

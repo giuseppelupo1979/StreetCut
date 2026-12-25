@@ -85,6 +85,8 @@ struct Cut {
     let rate:FrameRate?
     var segments: [Segment] = []
     var missing: [Media] = []
+    /// Photos preceded by less than one second of footage after the previous one.
+    var crowded: [Media] = []
     var count: Int { segments.reduce(0){$0+$1.shots.count} }
     var frames: Int { segments.reduce(0){$0+$1.end-$1.start} }
     init(_ movies:[Media], _ photos:[Media], _ s: Settings) {
@@ -106,7 +108,10 @@ struct Cut {
             guard at < end else { missing.append(p); continue }
             var list = groups[m.url] ?? []
             if let last = list.last, last.frame == at { missing.append(p); continue }
-            if let last = list.last, last.end > at { list[list.count-1].end = at }
+            if let last = list.last {
+                list[list.count-1].end = min(last.end,last.frame+Cut.room(at-last.frame,f))
+                if at-list[list.count-1].end < frames(1) {crowded.append(p)}
+            }
             list.append(Shot(photo:p,frame:at,end:end))
             groups[m.url] = list
         }
@@ -125,6 +130,17 @@ struct Cut {
                 } else { segments.append(Segment(movie:m,start:a,end:b,shots:[shot])) }
             }
         }
+    }
+}
+extension Cut {
+    /// Frames available to a photo when another one follows after `gap` frames.
+    /// One second of footage must show the scene of the next shot, otherwise that
+    /// photo seems to belong to the previous scene. Close shots keep a short break.
+    static func room(_ gap:Int,_ fps:Double)->Int {
+        let wide = gap-Int(fps.rounded())
+        if wide >= Int((1.5*fps).rounded()) {return wide}
+        let tight = gap-5
+        return tight >= Int((0.6*fps).rounded()) ? tight : gap
     }
 }
 enum Read {

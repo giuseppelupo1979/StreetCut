@@ -1,36 +1,19 @@
 import AppKit
 
 extension MP4 {
-    // Measured average video bitrates for the GO Ultra test (about 30% stills).
-    // CRF encoding is content-dependent. This is a planning estimate, not a limit.
+    // The encoder follows a target bitrate, so the size depends on the duration.
+    // Static or very simple scenes can need less.
     struct Estimate {
         let duration:Double
-        let stillSeconds:Double
         let fps:Double
 
         init(_ cut:Cut) {
-            let rate = cut.rate?.value ?? 1
-            fps = rate
-            duration = Double(cut.frames)/rate
-            let stillFrames = cut.segments.reduce(0) { total, segment in
-                total + segment.shots.reduce(0) { $0 + $1.end - $1.frame }
-            }
-            stillSeconds = Double(stillFrames)/rate
+            fps = cut.rate?.value ?? 1
+            duration = Double(cut.frames)/fps
         }
 
         func bytes(width:Int,codec:Codec)->Int64 {
-            let reference:Double
-            switch (width,codec) {
-            case (3840,.h265): reference = 13.1
-            case (3840,.h264): reference = 32
-            case (_,.h265): reference = 4.7
-            case (_,.h264): reference = 11
-            }
-            // Approximate the lower bitrate of static prints and sublinear
-            // growth at higher frame rates. Audio runs throughout the timeline.
-            let weightedSeconds = (duration-stillSeconds + 0.2*stillSeconds)/0.76
-            let cadence = sqrt(fps/(width == 3840 ? 25 : 30))
-            return Int64(((reference*weightedSeconds*cadence + 0.192*duration)*125000).rounded())
+            Int64(((codec.megabits(width:width,fps:fps)+0.192)*duration*125000).rounded())
         }
     }
 }

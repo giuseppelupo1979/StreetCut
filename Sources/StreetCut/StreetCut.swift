@@ -278,6 +278,10 @@ struct Editor: View {
             HStack {
                 Text("Scatti   \(cut.count)/\(stills.count)").font(.headline)
                 Spacer()
+                if !cut.crowded.isEmpty {
+                    Text(cut.crowded.count == 1 ? "1 ravvicinata":"\(cut.crowded.count) ravvicinate").foregroundStyle(.orange)
+                        .help("Fra queste foto e la precedente resta meno di un secondo di video. Sembreranno scattate nella stessa scena: valuta di escluderne una.")
+                }
                 Text("\(cut.missing.count) da verificare").foregroundStyle(cut.missing.isEmpty ? Color.secondary:.orange)
             }
             ScrollView(.horizontal) {
@@ -291,7 +295,7 @@ struct Editor: View {
                                 }
                             } label:{Still(url:p.url,size:260).frame(width:128,height:76).background(.black)}.buttonStyle(.plain)
                             Toggle(p.name,isOn:Binding(get:{!excluded.contains(p.url)},set:{yes in if yes {excluded.remove(p.url)} else {excluded.insert(p.url)};update()})).lineLimit(1).frame(width:128,alignment:.leading)
-                            Text(cut.missing.contains(p) ? "Da verificare":p.date.formatted(date:.omitted,time:.standard)).font(.caption).foregroundStyle(cut.missing.contains(p) ? Color.orange:.secondary)
+                            Text(cut.missing.contains(p) ? "Da verificare":p.date.formatted(date:.omitted,time:.standard)+(cut.crowded.contains(p) ? " • ravvicinata":"")).font(.caption).foregroundStyle(cut.missing.contains(p) || cut.crowded.contains(p) ? Color.orange:.secondary)
                         }.padding(6).background(selected == p ? Color.orange.opacity(0.23):Color.white.opacity(0.04),in:RoundedRectangle(cornerRadius:8))
                     }
                 }
