@@ -84,7 +84,7 @@ Salva i risultati fuori dalla cartella dei video. In questo modo una nuova anali
 
 ## Esportazione rapida in MP4
 
-Subito sotto **Esporta per Final Cut Pro…**, premi **Esporta in MP4…**. Ogni esportazione propone **4K UHD (3840 × 2160)** e **H.265 (HEVC)**. Puoi scegliere Full HD e H.264 (AVC) nei menu della finestra di salvataggio. La codifica usa l’acceleratore video del Mac. Su un M1 Max un minuto di 4K richiede circa 25 secondi. Entrambi i codec sono disponibili alle due risoluzioni. Il filmato con audio AAC stereo segue i tagli, la frequenza e lo stile scelti. Puoi annullare durante il rendering. Al termine Finder mostra il filmato.
+Subito sotto **Esporta per Final Cut Pro…**, premi **Esporta in MP4…**. Ogni esportazione propone **4K UHD (3840 × 2160)** e **H.265 (HEVC)**. Puoi scegliere Full HD e H.264 (AVC) nei menu della finestra di salvataggio. La codifica usa l’acceleratore video del Mac. Su un M1 Max un minuto di 4K con sei foto richiede circa 40 secondi, controllo finale compreso. Entrambi i codec sono disponibili alle due risoluzioni. Il filmato con audio AAC stereo segue i tagli, la frequenza e lo stile scelti. Puoi annullare durante il rendering. Al termine Finder mostra il filmato.
 
 ### Riprendere un’esportazione interrotta
 
@@ -158,7 +158,7 @@ Le sessioni non vengono salvate tra gli avvii, tranne le esportazioni MP4 interr
 
 Per un progetto esportato con una versione precedente, apri StreetCut 0.5.0 e genera un nuovo pacchetto. Il vecchio XML resta invariato. Con **Stacco** ogni PNG è una fotografia senza durata intrinseca. La durata è specificata sulla timeline, con i clic collegati come elementi audio separati. Conserva anche Otturatore.wav se hai abilitato il suono.
 
-Il collaudo con Final Cut Pro 13 ha usato il filmato GO Ultra 4K a 29,97 fps, sei fotografie e sei clic. Sono state importate in librerie separate la versione integrale e quella con sei segmenti. Anche la comparsa **Lampo** è stata importata, riprodotta fino alla fine e riaperta, sia con il video integrale di Palermo sia con tre tratti di una passeggiata reale in 4K. La validazione dello schema da sola non verifica il comportamento di Final Cut. Per ripetere il collaudo, apri la timeline, controlla le sovrapposizioni e la traccia audio, riproduci il progetto, chiudi la libreria e riaprila.
+Il collaudo con Final Cut Pro 13 ha usato il filmato GO Ultra 4K a 29,97 fps, sei fotografie e sei clic. Sono state importate in librerie separate la versione integrale e quella con sei segmenti. Anche la comparsa **Lampo** è stata importata e riprodotta fino alla fine, con il video integrale di Palermo e con tre tratti di una passeggiata reale in 4K. Di quest’ultima è stata verificata anche la riapertura della libreria. La validazione dello schema da sola non verifica il comportamento di Final Cut. Per ripetere il collaudo, apri la timeline, controlla le sovrapposizioni e la traccia audio, riproduci il progetto, chiudi la libreria e riaprila.
 
 ## Sviluppo
 
