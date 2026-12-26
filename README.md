@@ -165,3 +165,7 @@ Il collaudo con Final Cut Pro 13 ha usato il filmato GO Ultra 4K a 29,97 fps, se
 Apri Package.swift in Xcode o esegui ./build.sh dalla directory del progetto con Swift e SDK macOS installati. Lo script ricrea l'app nella stessa cartella, include icona e esempio e firma localmente. Solo l’esportazione MP4 richiede FFmpeg. Per il test integrato esegui ./test.sh. Il test legge il materiale incluso, verifica sincronizzazione, ricerca automatica dello scarto, riprese divise in più file, tagli, doppioni, audio presente e scatti fuori intervallo, produce una timeline di prova in una cartella temporanea e la convalida se è disponibile lo schema FCPXML 1.15.
 
 Con `STREETCUT_TEST_MP4=1 ./test.sh` il test controlla anche codec, risoluzione, tracce e durata delle quattro combinazioni MP4. Verifica anche interruzione e ripresa, la comparsa Lampo, i colori delle foto e che ogni fotogramma resti al suo posto.
+
+## Licenza
+
+Il **codice StreetCut è sotto licenza MIT** (Copyright © 2026 Giuseppe Lupo): [testo della licenza](LICENSE). Le fotografie, i filmati, l'esempio illustrato, il logo e le altre risorse visive e audiovisive non rientrano nella MIT e restano riservati ai rispettivi titolari. I font Geist mantengono la loro licenza OFL 1.1. Tutti i dettagli sono in [LICENSES.md](LICENSES.md).
