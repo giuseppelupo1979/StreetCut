@@ -16,7 +16,7 @@
 
 **Novità della 0.5.0.** StreetCut misura da solo la differenza fra gli orologi di videocamera e fotocamera, unisce le riprese divise in più file, può far entrare la foto con un lampo, codifica con l’acceleratore del Mac, riprende le esportazioni interrotte e rilegge il filmato prima di consegnarlo.
 
-StreetCut elabora i file sul Mac. Non modifica gli originali. Il repository è privato e per il download devi accedere a GitHub con un account autorizzato.
+StreetCut elabora i file sul Mac. Non modifica gli originali. La [presentazione con le prove interattive](https://labs.giuseppelupo.net/streetcut/) è sul sito.
 
 ## Installazione
 
@@ -168,4 +168,4 @@ Con `STREETCUT_TEST_MP4=1 ./test.sh` il test controlla anche codec, risoluzione,
 
 ## Licenza
 
-Il **codice StreetCut è sotto licenza MIT** (Copyright © 2026 Giuseppe Lupo): [testo della licenza](LICENSE). Le fotografie, i filmati, l'esempio illustrato, il logo e le altre risorse visive e audiovisive non rientrano nella MIT e restano riservati ai rispettivi titolari. I font Geist mantengono la loro licenza OFL 1.1. Tutti i dettagli sono in [LICENSES.md](LICENSES.md).
+Il **codice StreetCut è sotto licenza MIT** (Copyright © 2026 Giuseppe Lupo): [testo della licenza](LICENSE). Le fotografie, i filmati, l'esempio illustrato, il logo e le altre risorse visive e audiovisive non rientrano nella MIT e restano riservati ai rispettivi titolari. Tutti i dettagli sono in [LICENSES.md](LICENSES.md).
